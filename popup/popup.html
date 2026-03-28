@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="container">
+    <h1 class="title">📻 Radio Filter</h1>
+
+    <div class="toggle-section">
+      <label class="toggle">
+        <input type="checkbox" id="toggle">
+        <span class="toggle-slider"></span>
+      </label>
+      <span class="status" id="status">OFF</span>
+    </div>
+
+    <div class="controls" id="controls">
+      <div class="control-group">
+        <label>
+          <span class="label-text">HPF</span>
+          <span class="label-value" id="hpf-value">300 Hz</span>
+        </label>
+        <input type="range" id="hpf" min="100" max="1000" value="300" step="10">
+      </div>
+
+      <div class="control-group">
+        <label>
+          <span class="label-text">LPF</span>
+          <span class="label-value" id="lpf-value">3000 Hz</span>
+        </label>
+        <input type="range" id="lpf" min="1000" max="8000" value="3000" step="100">
+      </div>
+
+      <div class="control-group">
+        <label>
+          <span class="label-text">Noise</span>
+          <span class="label-value" id="noise-value">30%</span>
+        </label>
+        <input type="range" id="noise" min="0" max="100" value="30" step="1">
+      </div>
+    </div>
+
+    <div class="error" id="error"></div>
+  </div>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
