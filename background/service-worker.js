@@ -5,7 +5,9 @@ let state = {
   params: {
     hpfFrequency: 300,
     lpfFrequency: 3000,
-    noiseLevel: 0.03,
+    mix: 0.05,
+    masterVolume: 0.5,
+    drive: 0.3,
   },
 };
 
