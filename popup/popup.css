@@ -131,6 +131,52 @@ input[type="range"]::-webkit-slider-thumb:hover {
   background: #f0b848;
 }
 
+.mode-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 14px;
+}
+
+.mode-tab {
+  flex: 1;
+  padding: 6px;
+  background: #333;
+  color: #aaa;
+  border: 1px solid #555;
+  border-radius: 4px;
+  font-size: 12px;
+  cursor: pointer;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+.mode-tab.active {
+  background: #e8a838;
+  color: #1a1a2e;
+  border-color: #e8a838;
+  font-weight: bold;
+}
+
+.mode-panel.hidden {
+  display: none;
+}
+
+select {
+  width: 100%;
+  padding: 6px 8px;
+  background: #333;
+  color: #e0e0e0;
+  border: 1px solid #555;
+  border-radius: 4px;
+  font-size: 12px;
+  outline: none;
+  cursor: pointer;
+}
+
+select:focus {
+  border-color: #e8a838;
+}
+
 .error {
   margin-top: 12px;
   color: #e85838;

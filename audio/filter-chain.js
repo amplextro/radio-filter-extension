@@ -1,11 +1,15 @@
 import { NoiseGenerator } from './noise-generator.js';
 import { DEFAULT_PRESET } from './presets.js';
+import { createIRBuffer } from './ir-cabinet.js';
 
 export class FilterChain {
   constructor(audioContext, mediaStream, params = {}) {
     const p = { ...DEFAULT_PRESET, ...params };
     this.audioContext = audioContext;
     this.mediaStream = mediaStream;
+    this.destination = audioContext.destination;
+    this.bypassed = false;
+    this.mode = p.mode; // 'filter' or 'ir'
 
     this.source = audioContext.createMediaStreamSource(mediaStream);
 
@@ -13,6 +17,7 @@ export class FilterChain {
     this.mono.channelCount = 1;
     this.mono.channelCountMode = 'explicit';
 
+    // --- Filter mode nodes ---
     this.hpf = audioContext.createBiquadFilter();
     this.hpf.type = 'highpass';
     this.hpf.frequency.value = p.hpfFrequency;
@@ -31,6 +36,7 @@ export class FilterChain {
 
     this.distortion = audioContext.createWaveShaper();
     this.distortion.oversample = '4x';
+    this.drive = p.drive;
     this._updateDistortionCurve(p.drive);
 
     this.signalGain = audioContext.createGain();
@@ -41,11 +47,10 @@ export class FilterChain {
     this.mix = p.mix;
     this.videoVolume = 1;
     this.masterVolume = p.masterVolume;
-    this.drive = p.drive;
     this._applyMix();
 
-    this.outputGain = audioContext.createGain();
-    this._applyOutputGain();
+    this.filterOutputGain = audioContext.createGain();
+    this._applyFilterOutputGain();
 
     this.noiseGenerator = new NoiseGenerator(audioContext);
     this.noiseGenerator.setLevel(0.3);
@@ -60,39 +65,79 @@ export class FilterChain {
     this.noiseLpf.frequency.value = p.lpfFrequency;
     this.noiseLpf.Q.value = 0.707;
 
-    this.destination = audioContext.destination;
-    this.bypassed = false;
+    // --- IR mode nodes ---
+    this.convolver = audioContext.createConvolver();
+    this.convolver.normalize = false;
+    this.irPreset = p.irPreset;
+    this.irVolume = p.irVolume;
+    const irBuffer = createIRBuffer(audioContext, this.irPreset);
+    if (irBuffer) this.convolver.buffer = irBuffer;
 
-    this.source
-      .connect(this.mono)
-      .connect(this.hpf)
-      .connect(this.lpf)
-      .connect(this.compressor)
-      .connect(this.signalGain)
-      .connect(this.sumGain);
+    this.irGain = audioContext.createGain();
+    this.irGain.gain.value = this.irVolume;
 
-    this.noiseGenerator.output
-      .connect(this.noiseHpf)
-      .connect(this.noiseLpf)
-      .connect(this.noiseGain)
-      .connect(this.sumGain);
+    // --- Connect ---
+    this._connectChain();
+  }
 
-    this.sumGain
-      .connect(this.distortion)
-      .connect(this.outputGain)
-      .connect(this.destination);
+  _disconnectAll() {
+    this.source.disconnect();
+    this.mono.disconnect();
+    this.hpf.disconnect();
+    this.lpf.disconnect();
+    this.compressor.disconnect();
+    this.signalGain.disconnect();
+    this.noiseGain.disconnect();
+    this.sumGain.disconnect();
+    this.distortion.disconnect();
+    this.filterOutputGain.disconnect();
+    this.noiseGenerator.output.disconnect();
+    this.noiseHpf.disconnect();
+    this.noiseLpf.disconnect();
+    this.convolver.disconnect();
+    this.irGain.disconnect();
+  }
+
+  _connectChain() {
+    if (this.mode === 'ir') {
+      this.source
+        .connect(this.mono)
+        .connect(this.convolver)
+        .connect(this.irGain)
+        .connect(this.destination);
+    } else {
+      this.source
+        .connect(this.mono)
+        .connect(this.hpf)
+        .connect(this.lpf)
+        .connect(this.compressor)
+        .connect(this.signalGain)
+        .connect(this.sumGain);
+
+      this.noiseGenerator.output
+        .connect(this.noiseHpf)
+        .connect(this.noiseLpf)
+        .connect(this.noiseGain)
+        .connect(this.sumGain);
+
+      this.sumGain
+        .connect(this.distortion)
+        .connect(this.filterOutputGain)
+        .connect(this.destination);
+    }
   }
 
   start() {
-    this.noiseGenerator.start();
+    if (this.mode === 'filter') {
+      this.noiseGenerator.start();
+    }
   }
 
   bypass() {
     if (this.bypassed) return;
     this.bypassed = true;
-    this.source.disconnect();
-    this.outputGain.disconnect();
-    this.noiseGenerator.stop();
+    this._disconnectAll();
+    if (this.mode === 'filter') this.noiseGenerator.stop();
     this.source.connect(this.destination);
   }
 
@@ -100,16 +145,25 @@ export class FilterChain {
     if (!this.bypassed) return;
     this.bypassed = false;
     this.source.disconnect();
-    this.source
-      .connect(this.mono)
-      .connect(this.hpf)
-      .connect(this.lpf)
-      .connect(this.compressor)
-      .connect(this.signalGain)
-      .connect(this.sumGain);
-    this.outputGain.connect(this.destination);
-    this.noiseGenerator.start();
+    this._connectChain();
+    if (this.mode === 'filter') this.noiseGenerator.start();
   }
+
+  setMode(mode) {
+    if (this.mode === mode) return;
+    const wasBypassed = this.bypassed;
+    if (!wasBypassed) {
+      this._disconnectAll();
+      if (this.mode === 'filter') this.noiseGenerator.stop();
+    }
+    this.mode = mode;
+    if (!wasBypassed) {
+      this._connectChain();
+      if (this.mode === 'filter') this.noiseGenerator.start();
+    }
+  }
+
+  // --- Filter mode setters ---
 
   setHPFFrequency(hz) {
     this.hpf.frequency.value = hz;
@@ -128,7 +182,7 @@ export class FilterChain {
 
   setMasterVolume(vol) {
     this.masterVolume = vol;
-    this._applyOutputGain();
+    this._applyFilterOutputGain();
   }
 
   setVideoVolume(volume) {
@@ -139,18 +193,16 @@ export class FilterChain {
   setDrive(amount) {
     this.drive = amount;
     this._updateDistortionCurve(amount);
-    this._applyOutputGain();
+    this._applyFilterOutputGain();
   }
 
   _applyMix() {
-    // mix 0 = signal only, mix 1 = noise only
     this.signalGain.gain.value = 1.0 - this.mix;
     this.noiseGain.gain.value = this.mix * this.videoVolume;
   }
 
-  _applyOutputGain() {
-    // masterVolume × drive補正(drive 0→1.0, drive 1→0.5)
-    this.outputGain.gain.value = this.masterVolume * (1.0 - this.drive * 0.5);
+  _applyFilterOutputGain() {
+    this.filterOutputGain.gain.value = this.masterVolume * (1.0 - this.drive * 0.5);
   }
 
   _updateDistortionCurve(drive) {
@@ -164,29 +216,35 @@ export class FilterChain {
     this.distortion.curve = curve;
   }
 
+  // --- IR mode setters ---
+
+  setIRPreset(presetName) {
+    this.irPreset = presetName;
+    const irBuffer = createIRBuffer(this.audioContext, presetName);
+    if (irBuffer) this.convolver.buffer = irBuffer;
+  }
+
+  setIRVolume(vol) {
+    this.irVolume = vol;
+    this.irGain.gain.value = vol;
+  }
+
+  // --- Common ---
+
   updateParams(params) {
+    if (params.mode !== undefined) this.setMode(params.mode);
     if (params.hpfFrequency !== undefined) this.setHPFFrequency(params.hpfFrequency);
     if (params.lpfFrequency !== undefined) this.setLPFFrequency(params.lpfFrequency);
     if (params.mix !== undefined) this.setMix(params.mix);
     if (params.masterVolume !== undefined) this.setMasterVolume(params.masterVolume);
     if (params.drive !== undefined) this.setDrive(params.drive);
+    if (params.irPreset !== undefined) this.setIRPreset(params.irPreset);
+    if (params.irVolume !== undefined) this.setIRVolume(params.irVolume);
   }
 
   destroy() {
-    this.noiseGenerator.stop();
-    this.source.disconnect();
-    this.mono.disconnect();
-    this.hpf.disconnect();
-    this.lpf.disconnect();
-    this.compressor.disconnect();
-    this.signalGain.disconnect();
-    this.noiseGain.disconnect();
-    this.sumGain.disconnect();
-    this.distortion.disconnect();
-    this.outputGain.disconnect();
-    this.noiseGenerator.output.disconnect();
-    this.noiseHpf.disconnect();
-    this.noiseLpf.disconnect();
+    if (this.mode === 'filter') this.noiseGenerator.stop();
+    this._disconnectAll();
     this.mediaStream.getTracks().forEach(track => track.stop());
   }
 }

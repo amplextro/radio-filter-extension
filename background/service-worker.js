@@ -8,6 +8,9 @@ let state = {
     mix: 0.05,
     masterVolume: 0.5,
     drive: 0.3,
+    mode: 'filter',
+    irPreset: 'am-radio',
+    irVolume: 0.5,
   },
 };
 

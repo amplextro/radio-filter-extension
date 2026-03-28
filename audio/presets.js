@@ -8,9 +8,12 @@ export const PARAM_RANGES = {
   compressorAttack: { min: 0, max: 0.1, default: 0.003 },
   compressorRelease: { min: 0, max: 1, default: 0.25 },
   drive: { min: 0, max: 1, default: 0.3 },
+  irVolume: { min: 0, max: 1, default: 0.5 },
+  irPreset: { default: 'am-radio' },
 };
 
 export const DEFAULT_PRESET = {
+  mode: 'filter',
   hpfFrequency: 300,
   lpfFrequency: 3000,
   mix: 0.05,
@@ -20,4 +23,6 @@ export const DEFAULT_PRESET = {
   compressorAttack: 0.003,
   compressorRelease: 0.25,
   drive: 0.3,
+  irPreset: 'am-radio',
+  irVolume: 0.5,
 };
